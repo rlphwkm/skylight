@@ -164,9 +164,9 @@ export function labelLines(cfg: Config, ac: Aircraft): { text: string; kind: "ti
   if (sub.length) out.push({ text: sub.join("   "), kind: "sub" });
 
   if (f.destination && ac.destination && routePlausible(ac, cfg)) {
-    const origin = cfg?.locationDisplay === "name" && ac.originName ? ac.originName : ac.origin ?? "";
-    const destination = cfg?.locationDisplay === "name" && ac.destName ? ac.destName : ac.destination ?? "";
-    out.push({ text: [origin, destination].join(' → '), kind: "sub" });
+    const origin = cfg.locationDisplay === "name" && ac.originName ? ac.originName : ac.origin ?? "";
+    const destination = cfg.locationDisplay === "name" && ac.destName ? ac.destName : ac.destination ?? "";
+    out.push({ text: [origin, destination].join(" → "), kind: "sub" });
 
     if (cfg.showRouteDetail && ac.destLat != null && ac.destLon != null) {
       const bits: string[] = [`${localTimeAt(ac.destLat, ac.destLon)} local`];
@@ -176,7 +176,9 @@ export function labelLines(cfg: Config, ac: Aircraft): { text: string; kind: "ti
       }
       out.push({ text: bits.join("   ·   "), kind: "sub" });
     }
-if (f.registration && ac.registration) out.push({ text: ac.registration, kind: "sub" });
+  }
+
+  if (f.registration && ac.registration) out.push({ text: ac.registration, kind: "sub" });
   // Req 4: Show flight number after tail number (avoid duplicating if title already equals ac.flight)
   if (f.flightNumber && ac.flight && title !== ac.flight) {
     out.push({ text: ac.flight, kind: "sub" });
@@ -200,7 +202,7 @@ interface Visible {
   emergency: boolean;
   sizeScale: number;
 }
-}
+
 export interface Pickable {
   id: string;
   kind: "aircraft" | "satellite";
@@ -214,6 +216,7 @@ export class Renderer {
   private ctx: CanvasRenderingContext2D;
   private tracks = new Map<string, Track>();
   private raf = 0;
+  private tleTimer: ReturnType<typeof setInterval> | null = null;
   private dpr = 1;
   private w = 0;
   private h = 0;
@@ -255,7 +258,7 @@ export class Renderer {
 
   start(): void {
     void this.fetchTles();
-    setInterval(() => void this.fetchTles(), 3600_000);
+    this.tleTimer = setInterval(() => void this.fetchTles(), 3600_000);
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop);
       // Cap to maxFps via an accumulator: advance a running "due" time by whole
@@ -338,8 +341,13 @@ export class Renderer {
       /* keep whatever we had */
     }
   }
+
   stop(): void {
     cancelAnimationFrame(this.raf);
+    if (this.tleTimer !== null) {
+      clearInterval(this.tleTimer);
+      this.tleTimer = null;
+    }
   }
 
   resize(): void {
@@ -784,7 +792,7 @@ export class Renderer {
       this.sky = { stars: [], sats: [], planets: [] };
       return;
     }
-    if (now - this.skyComputedAt < 300 && this.skyOffsetUsed === cfg.skyTimeOffsetMin) return;
+    if (now - this.skyComputedAt < 5000 && this.skyOffsetUsed === cfg.skyTimeOffsetMin) return;
     this.skyComputedAt = now;
     this.skyOffsetUsed = cfg.skyTimeOffsetMin;
     const date = new Date(Date.now() + cfg.skyTimeOffsetMin * 60000);
@@ -832,7 +840,8 @@ export class Renderer {
 
       // Stars themselves, sized + twinkling by magnitude.
       for (const s of this.sky.stars) {
-        const p = pts.get(s.id!)!;
+        // Project directly so stars without an id still draw.
+        const p = this.projectSky(s.az, s.alt, cfg, proj);
         const mag = s.mag ?? 2;
         const size = starDrawSize(mag);
         const tw = 0.78 + 0.22 * Math.sin(this.frameT * 3 + s.az);
@@ -896,10 +905,11 @@ export class Renderer {
     }
 
     if (cfg.showSatellites && this.sky.sats.length) {
-      for (const sat of this.sky.sats) {
+      this.sky.sats.forEach((sat, i) => {
         const p = this.projectSky(sat.az, sat.alt, cfg, proj);
         const iss = sat.kind === "iss";
-        const satId = sat.noradId ?? sat.name ?? `${sat.az.toFixed(1)},${sat.alt.toFixed(1)}`;
+        // Index fallback keeps the ID stable across frames (coordinates don't).
+        const satId = sat.noradId ?? sat.name ?? `sat-${i}`;
         const isActive = satId === this.hoveredId || satId === this.selectedId;
 
         this.satPickables.push({ id: satId, kind: "satellite", x: p.x, y: p.y, sat });
@@ -939,7 +949,7 @@ export class Renderer {
             priority: 5,
           });
         }
-      }
+      });
     }
 
     if (skyLabels.length) this.placeSkyLabels(skyLabels, cfg);
@@ -1467,11 +1477,12 @@ function clamp01(x: number): number {
   return x < 0 ? 0 : x > 1 ? 1 : x;
 }
 
-/** Stable per-aircraft phase offset (0..2π) so props/rotors aren't all in sync. */
+/** Stable per-aircraft phase offset (0..2π) so props/rotors aren't all in sync.
+ *  Uses a 32-bit hash so the offsets spread over the full circle, not just 360 steps. */
 function hexSeed(hex: string): number {
   let n = 0;
-  for (let i = 0; i < hex.length; i++) n = (n * 31 + hex.charCodeAt(i)) % 360;
-  return (n / 360) * Math.PI * 2;
+  for (let i = 0; i < hex.length; i++) n = (Math.imul(n, 31) + hex.charCodeAt(i)) | 0;
+  return ((n >>> 0) / 4294967296) * Math.PI * 2;
 }
 
 /** Civil local time at a place as HH:MM (real timezone incl. DST). Falls
