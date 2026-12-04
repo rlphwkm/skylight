@@ -489,10 +489,10 @@ export interface Config {
 export const DEFAULT_CONFIG: Config = {
   // Default center: San Francisco International (SFO). Set this to your own
   // location — ideally where you'll be looking up at the ceiling.
-  centerLat: 37.6213,
-  centerLon: -122.379,
-  locationName: "San Francisco International",
-  radiusMiles: 3,
+  centerLat: 38.9834,
+  centerLon: -76.9318,
+  locationName: "Home",
+  radiusMiles: 10.9,
   locationProfiles: [],
 
   radioUrl: "http://localhost:8080/data/aircraft.json",
@@ -508,12 +508,12 @@ export const DEFAULT_CONFIG: Config = {
   // Default to the flat ground plan (the original look); "sky" is opt-in.
   projectionMode: "map",
 
-  minAltitudeFt: 100,
-  maxAltitudeFt: 60000,
+  minAltitudeFt: 10,
+  maxAltitudeFt: 99999,
   hideOnGround: true,
 
   interpolate: true,
-  maxExtrapolationSec: 5,
+  maxExtrapolationSec: 60,
   staleSec: 20,
   smoothing: 0.18,
   maxFps: 0,
@@ -532,13 +532,13 @@ export const DEFAULT_CONFIG: Config = {
     label: "Inter, system-ui, sans-serif",
     mono: "'JetBrains Mono', ui-monospace, monospace",
   },
-  glyphSizePx: 22,
+  glyphSizePx: 22, 
   altitudeColor: true,
-  trailSeconds: 45,
-  brightness: 1,
+  trailSeconds: 600,
+  brightness: 3.3,
 
   labelDensity: "all",
-  nearestN: 5,
+  nearestN: 10,
   showFields: {
     name: true,
     type: true,
@@ -547,6 +547,7 @@ export const DEFAULT_CONFIG: Config = {
     verticalRate: false,
     destination: true,
     registration: false,
+    flightNumber: false,
   },
   nameDisplay: "flight",
   locationDisplay: "name",
@@ -566,9 +567,9 @@ export const DEFAULT_CONFIG: Config = {
   showSun: true,
   showMoon: true,
   showSatellites: true,
-  satelliteLabels: false,
+  satelliteLabels: true,
   showPlanets: true,
-  showSkyEvents: false,
+  showSkyEvents: true,
   constellations: Object.fromEntries(CONSTELLATIONS.map((c) => [c.id, true])),
   starMagLimit: 2.6,
   starLabelMagLimit: 0.3,
@@ -657,7 +658,7 @@ export const DEFAULT_CONFIG: Config = {
     },
     vision: {
       enabled: true,
-      applyCorrection: false,
+      applyCorrection: true,
       lockWide: true,
       autofocusOnZoom: true,
       // Motion-compensated detection is cheap (no net, no contrast machinery),
@@ -676,7 +677,7 @@ export const DEFAULT_CONFIG: Config = {
     },
     liveStab: {
       enabled: true,
-      delayMs: 1500,
+      delayMs: 100,
       sigmaMs: 750,
       maxHfovDeg: 12,
       maxShiftFrac: 0.15,
@@ -687,7 +688,7 @@ export const DEFAULT_CONFIG: Config = {
       deband: {
         enabled: true,
         thresholdLevels: 3,
-        radiusPx: 16,
+        radiusPx: 12,
         ditherLevels: 2,
         ditherCellPx: 2,
         vignetteKeep: 0,
