@@ -88,7 +88,7 @@ async function main(): Promise<void> {
         store.patch({
           airport: {
             icao: airports.map((a) => a.name).join("/"),
-            name: `${airports.length} airports`,
+            name: ``,
             fullName: airports.map((a) => a.fullName).join(", "),
             lat: primary.lat,
             lon: primary.lon,
