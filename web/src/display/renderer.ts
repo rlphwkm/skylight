@@ -200,7 +200,7 @@ interface Visible {
   emergency: boolean;
   sizeScale: number;
 }
-
+}
 export interface Pickable {
   id: string;
   kind: "aircraft" | "satellite";
