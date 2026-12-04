@@ -141,10 +141,11 @@ export function labelLines(cfg: Config, ac: Aircraft): { text: string; kind: "ti
   const f = cfg.showFields;
   const out: { text: string; kind: "title" | "sub" }[] = [];
 
-  const title = f.name ?
-      cfg.nameDisplay === "flight" ?
-        ac.flight ?? ac.hex.toUpperCase() :
-        ac.airline
+  // Req 3: If airline name is selected but not found, fall back to flight number (then hex)
+  const title = f.name
+    ? cfg.nameDisplay === "flight"
+      ? ac.flight ?? ac.hex.toUpperCase()
+      : ac.airline?.trim() || ac.flight || ac.hex.toUpperCase()
     : null;
   if (title) out.push({ text: title, kind: "title" });
 
@@ -175,8 +176,13 @@ export function labelLines(cfg: Config, ac: Aircraft): { text: string; kind: "ti
       }
       out.push({ text: bits.join("   ·   "), kind: "sub" });
     }
-  }
   if (f.registration && ac.registration) out.push({ text: ac.registration, kind: "sub" });
+
+  // Req 4: Show flight number after tail number (avoid duplicating if title already equals ac.flight)
+  if (f.flightNumber && ac.flight && title !== ac.flight) {
+    out.push({ text: ac.flight, kind: "sub" });
+  }
+
   return out;
 }
 
