@@ -69,6 +69,7 @@ export interface ShowFields {
   verticalRate: boolean;
   destination: boolean;
   registration: boolean;
+  flightNumber: boolean;
 }
 
 // --- PTZ camera tracker (roof camera that films the aircraft) ---
@@ -422,6 +423,7 @@ export interface Config {
   palette: Palette;
   fonts: Fonts;
   glyphSizePx: number;
+  fontScale: number;
   /** Color the glyph by altitude. */
   altitudeColor: boolean;
   trailSeconds: number;
@@ -533,6 +535,7 @@ export const DEFAULT_CONFIG: Config = {
     mono: "'JetBrains Mono', ui-monospace, monospace",
   },
   glyphSizePx: 22, 
+  fontScale: 1.0,
   altitudeColor: true,
   trailSeconds: 600,
   brightness: 3.3,
