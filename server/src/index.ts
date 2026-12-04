@@ -18,7 +18,7 @@ import { SatCatStore } from "./satcat.js";
 import { resolveLocation } from "./geocode.js";
 import { buildHostMatcher, originHostname } from "./allowed-hosts.js";
 import { SfoGroundPoller } from "./sfo-ground.js";
-import { lookupAirport, lookupCity } from "./airports.js";
+import { lookupAirport, lookupAirportsInRadius, lookupCity } from "./airports.js";
 import { lookupAirlineByCallsign } from "./airlines.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -28,8 +28,7 @@ const WEB_DIST = resolve(__dirname, "../../web/dist");
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = process.env.HOST ?? "0.0.0.0";
 const SOURCE = (process.env.DATA_SOURCE as DataSource) ?? "radio";
-const RADIO_URL =
-  process.env.AIRCRAFT_JSON_URL ?? "http://localhost:8080/data/aircraft.json";
+const RADIO_URL = process.env.AIRCRAFT_JSON_URL ?? "http://localhost:8080/data/aircraft.json";
 const API_URL = process.env.API_URL ?? DEFAULT_CONFIG.apiUrl;
 const POLL_MS = Number(process.env.POLL_MS ?? 1000);
 const ROUTE_CACHE_HOURS = Number(process.env.ROUTE_CACHE_HOURS ?? 12);
@@ -37,10 +36,10 @@ const ROUTE_CACHE_HOURS = Number(process.env.ROUTE_CACHE_HOURS ?? 12);
 const SUPPLEMENT_API = (process.env.SUPPLEMENT_API ?? "1") !== "0";
 const API_POLL_MS = Number(process.env.API_POLL_MS ?? 4000);
 // Nominatim asks for a descriptive User-Agent identifying the application.
-const GEOCODE_UA =
-  process.env.GEOCODE_USER_AGENT ??
-  "skylight/0.1 (https://github.com/cpaczek/skylight)";
+const GEOCODE_UA = process.env.GEOCODE_USER_AGENT ?? "skylight/0.1 (https://github.com/cpaczek/skylight)";
+
 const CONFIG_PATH = resolve(DATA_DIR, "config.json");
+
 const SERVER_DEFAULT_CONFIG: Config = {
   ...DEFAULT_CONFIG,
   radioUrl: RADIO_URL,
@@ -70,6 +69,44 @@ async function main(): Promise<void> {
     store.patch({ apiUrl: API_URL });
   }
 
+  let lastGeoKey = "";
+  async function syncRadiusAirports(): Promise<void> {
+    const cfg = store.get();
+    const geoKey = `${cfg.centerLat.toFixed(4)},${cfg.centerLon.toFixed(4)},${cfg.radiusMiles}`;
+    if (geoKey === lastGeoKey) return;
+    lastGeoKey = geoKey;
+    try {
+      const airports = await lookupAirportsInRadius(
+        cfg.centerLat,
+        cfg.centerLon,
+        cfg.radiusMiles,
+        DATA_DIR,
+      );
+      if (airports.length > 0) {
+        const mergedRunways = airports.flatMap((a) => a.runways);
+        const primary = airports[0];
+        store.patch({
+          airport: {
+            icao: airports.map((a) => a.name).join("/"),
+            name: `${airports.length} airports`,
+            fullName: airports.map((a) => a.fullName).join(", "),
+            lat: primary.lat,
+            lon: primary.lon,
+            runways: mergedRunways,
+          },
+        });
+        console.log(
+          `[airports] auto-discovered ${airports.length} airport(s) (${mergedRunways.length} runways) within ${cfg.radiusMiles} mi`,
+        );
+      } else {
+        store.patch({ airport: null });
+      }
+    } catch (err) {
+      console.error("[airports] radius auto-discovery failed:", err);
+    }
+  }
+  await syncRadiusAirports();
+
   const enricher = new RouteEnricher(
     resolve(DATA_DIR, "route-cache.json"),
     ROUTE_CACHE_HOURS,
@@ -78,7 +115,6 @@ async function main(): Promise<void> {
 
   const tleStore = new TleStore(resolve(DATA_DIR, "tle-cache.json"));
   await tleStore.load();
-
   const satCatStore = new SatCatStore(resolve(DATA_DIR, "satcat-cache.json"));
   await satCatStore.load();
 
@@ -126,6 +162,7 @@ async function main(): Promise<void> {
   // Everything that calls the aggregator shares its rate limit, so it shares
   // one gate too.
   const aggregatorGate = new AggregatorGate();
+
   const poller = new Poller({
     source: SOURCE,
     pollMs: POLL_MS,
@@ -152,7 +189,9 @@ async function main(): Promise<void> {
   app.get("/api/config", (_req, res) => res.json(store.get()));
   app.post("/api/config", (req, res) => {
     try {
-      res.json(store.patch(req.body));
+      const updated = store.patch(req.body);
+      void syncRadiusAirports();
+      res.json(updated);
     } catch (err) {
       if (err instanceof ConfigValidationError) {
         return res.status(400).json({ error: err.message });
@@ -160,11 +199,16 @@ async function main(): Promise<void> {
       throw err;
     }
   });
-  app.post("/api/config/reset", (_req, res) => res.json(store.reset()));
+  app.post("/api/config/reset", (_req, res) => {
+    const reset = store.reset();
+    void syncRadiusAirports();
+    res.json(reset);
+  });
   app.get("/api/aircraft", (_req, res) => res.json(poller.getSnapshot()));
   app.get("/api/status", (_req, res) => res.json(poller.getStatus()));
   app.get("/api/tle", async (_req, res) => res.json(await tleStore.get()));
   app.get("/api/satcat", async (_req, res) => res.json(await satCatStore.get()));
+
   // Resolve a 3-letter airport code to its city name (for the click-card's
   // route display), a lighter-weight lookup than the full runway geometry.
   app.get("/api/city", async (req, res) => {
@@ -176,6 +220,7 @@ async function main(): Promise<void> {
       res.json({ city: code });
     }
   });
+
   // Resolve a flight callsign (e.g. "SWA808") to the operating airline's
   // full name, for the click-card. A miss just returns null, not an error.
   app.get("/api/airline", async (req, res) => {
@@ -187,6 +232,7 @@ async function main(): Promise<void> {
       res.json({ name: null });
     }
   });
+
   app.post("/api/source", (req, res) => {
     const s = req.body?.source;
     if (s !== "radio" && s !== "api") {
@@ -195,6 +241,7 @@ async function main(): Promise<void> {
     poller.setSource(s);
     res.json(poller.getStatus());
   });
+
   // Resolve a place name / "lat,lon" / airport code to coordinates for the
   // control panel's location editor. Never invents a fallback: a miss is a 404,
   // so the caller never silently relocates to 0,0.
@@ -222,8 +269,7 @@ async function main(): Promise<void> {
       res.status(404).json({ error: err instanceof Error ? err.message : "lookup failed" });
     }
   });
-
-  // --- static web (production build) ---
+    // --- static web (production build) ---
   if (existsSync(WEB_DIST)) {
     app.use(express.static(WEB_DIST));
     app.get("/control", (_req, res) => res.sendFile(resolve(WEB_DIST, "control.html")));
@@ -235,10 +281,8 @@ async function main(): Promise<void> {
         .send("Web build not found. Run `npm run build`, or use the Vite dev server."),
     );
   }
-
   poller.start();
   sfoGround.start();
-
   server.listen(PORT, HOST, () => {
     console.log(`[server] listening on http://${HOST}:${PORT}`);
     // Report the URL actually in force — a persisted control-panel value beats
@@ -258,7 +302,6 @@ async function main(): Promise<void> {
     });
   });
 }
-
 main().catch((err) => {
   console.error("[server] fatal:", err);
   process.exit(1);
