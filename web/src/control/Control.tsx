@@ -42,6 +42,7 @@ const FIELD_LABELS: Record<keyof ShowFields, string> = {
   verticalRate: "Vert. rate",
   destination: "Departing / Arriving",
   registration: "Registration",
+  flightNumber: "Flight number",
 };
 
 export function Control() {
@@ -426,8 +427,10 @@ export function Control() {
               onChange={(v) => set({ brightness: v })} />
           </Row>
           <Row label="Glyph size">
-            <Slider id="glyphSizePx" value={cfg.glyphSizePx} min={6} max={40} step={1} unit="px"
-              onChange={(v) => set({ glyphSizePx: v })} />
+            <Slider id="glyphSizePx" value={cfg.glyphSizePx} min={6} max={40} step={1} unit="px" onChange={(v) => set({ glyphSizePx: v })} />
+          </Row>
+          <Row label="Font size">
+            <Slider id="fontScale" value={cfg.fontScale ?? 1} min={0.5} max={2.0} step={0.1} onChange={(v) => set({ fontScale: v })} />
           </Row>
           <Row label="Trail length">
             <Slider id="trailSeconds" value={cfg.trailSeconds} min={0} max={120} step={5} unit="s"
