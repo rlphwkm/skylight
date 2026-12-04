@@ -163,10 +163,17 @@ export function labelLines(cfg: Config, ac: Aircraft): { text: string; kind: "ti
   }
   if (sub.length) out.push({ text: sub.join("   "), kind: "sub" });
 
-  if (f.destination && ac.destination && routePlausible(ac, cfg)) {
-    const origin = cfg.locationDisplay === "name" && ac.originName ? ac.originName : ac.origin ?? "";
-    const destination = cfg.locationDisplay === "name" && ac.destName ? ac.destName : ac.destination ?? "";
-    out.push({ text: [origin, destination].join(" → "), kind: "sub" });
+if (f.destination && ac.destination && routePlausible(ac, cfg)) {
+    const fmtLeg = (code?: string, city?: string) => {
+      if (!code) return null;
+      if (city && city.toUpperCase() !== code.toUpperCase()) {
+        return `${city} (${code})`;
+      }
+      return code;
+    };
+    const origin = fmtLeg(ac.origin, ac.originCity);
+    const destination = fmtLeg(ac.destination, ac.destinationCity);
+    out.push({ text: [origin, destination].filter(Boolean).join(" → "), kind: "sub" });
 
     if (cfg.showRouteDetail && ac.destLat != null && ac.destLon != null) {
       const bits: string[] = [`${localTimeAt(ac.destLat, ac.destLon)} local`];
