@@ -176,8 +176,7 @@ export function labelLines(cfg: Config, ac: Aircraft): { text: string; kind: "ti
       }
       out.push({ text: bits.join("   ·   "), kind: "sub" });
     }
-  if (f.registration && ac.registration) out.push({ text: ac.registration, kind: "sub" });
-
+if (f.registration && ac.registration) out.push({ text: ac.registration, kind: "sub" });
   // Req 4: Show flight number after tail number (avoid duplicating if title already equals ac.flight)
   if (f.flightNumber && ac.flight && title !== ac.flight) {
     out.push({ text: ac.flight, kind: "sub" });
