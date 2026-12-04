@@ -63,6 +63,17 @@ function parseCsvLine(line: string): string[] {
   return out;
 }
 
+function distanceMiles(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 3958.8;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 /**
  * Resolve an airport (with runway geometry) by ICAO ident ("KSFO", "EDDF")
  * or IATA code ("SFO"). Throws with a human-readable message on miss.
@@ -72,7 +83,6 @@ export async function lookupAirport(code: string, dataDir: string): Promise<Airp
   if (!/^[A-Z0-9]{3,4}$/.test(q)) {
     throw new Error("enter an ICAO (KSFO) or IATA (SFO) airport code");
   }
-
   const airportsCsv = await cachedCsv(dataDir, "airports.csv");
   const lines = airportsCsv.split("\n");
   const h = parseCsvLine(lines[0]);
@@ -136,13 +146,92 @@ export async function lookupAirport(code: string, dataDir: string): Promise<Airp
   }
   if (!runways.length) {
     throw new Error(
-      `OurAirports has no runway endpoint coordinates for ${ident} — ` +
-        "smaller airfields often lack them",
+      `OurAirports has no runway endpoint coordinates for ${ident} — smaller airfields often lack them`,
     );
   }
 
   const iata = cIata >= 0 ? row[cIata] : "";
   return { icao: ident, name: iata || ident, fullName: row[cName], lat, lon, runways };
+}
+
+/**
+ * Find all airports with valid runway geometry within `radiusMiles` of
+ * (centerLat, centerLon).
+ */
+export async function lookupAirportsInRadius(
+  centerLat: number,
+  centerLon: number,
+  radiusMiles: number,
+  dataDir: string,
+): Promise<Airport[]> {
+  const airportsCsv = await cachedCsv(dataDir, "airports.csv");
+  const lines = airportsCsv.split("\n");
+  const h = parseCsvLine(lines[0]);
+  const cIdent = h.indexOf("ident");
+  const cType = h.indexOf("type");
+  const cName = h.indexOf("name");
+  const cLat = h.indexOf("latitude_deg");
+  const cLon = h.indexOf("longitude_deg");
+  const cIata = h.indexOf("iata_code");
+
+  const matched = new Map<string, Airport>();
+  const allowedTypes = new Set(["large_airport", "medium_airport", "small_airport"]);
+
+  for (let i = 1; i < lines.length; i++) {
+    if (!lines[i]) continue;
+    const r = parseCsvLine(lines[i]);
+    if (cType >= 0 && !allowedTypes.has(r[cType])) continue;
+    const lat = parseFloat(r[cLat]);
+    const lon = parseFloat(r[cLon]);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    if (distanceMiles(centerLat, centerLon, lat, lon) > radiusMiles) continue;
+
+    const ident = r[cIdent];
+    const iata = cIata >= 0 ? r[cIata] : "";
+    matched.set(ident, {
+      icao: ident,
+      name: iata || ident,
+      fullName: r[cName],
+      lat,
+      lon,
+      runways: [],
+    });
+  }
+
+  if (!matched.size) return [];
+
+  const runwaysCsv = await cachedCsv(dataDir, "runways.csv");
+  const rl = runwaysCsv.split("\n");
+  const rh = parseCsvLine(rl[0]);
+  const col = (name: string) => rh.indexOf(name);
+  const cAp = col("airport_ident");
+  const cClosed = col("closed");
+  const cWidth = col("width_ft");
+  const cLeId = col("le_ident");
+  const cLeLat = col("le_latitude_deg");
+  const cLeLon = col("le_longitude_deg");
+  const cHeId = col("he_ident");
+  const cHeLat = col("he_latitude_deg");
+  const cHeLon = col("he_longitude_deg");
+
+  for (let i = 1; i < rl.length; i++) {
+    if (!rl[i]) continue;
+    const r = parseCsvLine(rl[i]);
+    const ap = matched.get(r[cAp]);
+    if (!ap || r[cClosed] === "1") continue;
+    const le: [number, number] = [parseFloat(r[cLeLat]), parseFloat(r[cLeLon])];
+    const he: [number, number] = [parseFloat(r[cHeLat]), parseFloat(r[cHeLon])];
+    if (!le.every(Number.isFinite) || !he.every(Number.isFinite)) continue;
+    ap.runways.push({
+      leIdent: r[cLeId] || "?",
+      heIdent: r[cHeId] || "?",
+      le,
+      he,
+      widthFt: parseFloat(r[cWidth]) || 100,
+    });
+  }
+
+  return [...matched.values()].filter((ap) => ap.runways.length > 0);
 }
 
 /**
@@ -153,7 +242,6 @@ export async function lookupAirport(code: string, dataDir: string): Promise<Airp
 export async function lookupCity(code: string, dataDir: string): Promise<string> {
   const q = code.trim().toUpperCase();
   if (!/^[A-Z0-9]{3,4}$/.test(q)) return code;
-
   try {
     const airportsCsv = await cachedCsv(dataDir, "airports.csv");
     const lines = airportsCsv.split("\n");
@@ -162,14 +250,11 @@ export async function lookupCity(code: string, dataDir: string): Promise<string>
     const cIcao = h.indexOf("icao_code");
     const cIata = h.indexOf("iata_code");
     const cCity = h.indexOf("municipality");
-
     for (let i = 1; i < lines.length; i++) {
       if (!lines[i].includes(q)) continue;
       const r = parseCsvLine(lines[i]);
       const isMatch =
-        r[cIdent] === q ||
-        (cIcao >= 0 && r[cIcao] === q) ||
-        (cIata >= 0 && r[cIata] === q);
+        r[cIdent] === q || (cIcao >= 0 && r[cIcao] === q) || (cIata >= 0 && r[cIata] === q);
       if (isMatch && cCity >= 0 && r[cCity]) {
         return r[cCity];
       }
