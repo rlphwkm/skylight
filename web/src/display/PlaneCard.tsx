@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
 import type { Aircraft, Config } from "@shared/index.js";
-import { EMERGENCY_SQUAWKS } from "@shared/index.js";
-import { greatCircleMiles, routePlausible } from "../lib/geo.js";
+import { routePlausible, greatCircleMiles, EMERGENCY_SQUAWKS } from "@shared/index.js";
+import { useEffect, useState } from "react";
 
 const cityCache = new Map<string, string>();
+
 async function cityFor(code?: string | null): Promise<string | null> {
   if (!code) return null;
   if (cityCache.has(code)) return cityCache.get(code)!;
@@ -19,6 +19,7 @@ async function cityFor(code?: string | null): Promise<string | null> {
 }
 
 const airlineCache = new Map<string, string | null>();
+
 async function airlineFor(callsign?: string | null): Promise<string | null> {
   if (!callsign) return null;
   if (airlineCache.has(callsign)) return airlineCache.get(callsign)!;
@@ -41,12 +42,11 @@ function relatableAltitude(ft?: number | null): string {
 function verticalTrend(rate?: number | null): string | null {
   if (rate == null || Math.abs(rate) < 150) return null;
   const fpm = Math.abs(Math.round(rate / 100) * 100);
-  return rate > 0
-    ? `climbing · ${fpm.toLocaleString("en-US")} ft/min`
-    : `descending · ${fpm.toLocaleString("en-US")} ft/min`;
+  return rate > 0 ? `climbing · ${fpm.toLocaleString("en-US")} ft/min` : `descending · ${fpm.toLocaleString("en-US")} ft/min`;
 }
 
-const COMPASS = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+const COMPASS = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
+
 function headingLabel(track?: number | null): string | null {
   if (track == null) return null;
   const idx = Math.round(track / 22.5) % 16;
@@ -96,19 +96,9 @@ function Row(props: { label: string; value: string }) {
       <span style={{ color: "#6B7A8F", fontSize: 11, letterSpacing: "0.4px", textTransform: "uppercase" }}>
         {props.label}
       </span>
-      <span style={{ color: "#D6DEEA", fontSize: 12.5, textAlign: "right" }}>
-        {props.value}
-      </span>
+      <span style={{ color: "#D6DEEA", fontSize: 12.5, textAlign: "right" }}>{props.value}</span>
     </div>
   );
-}
-
-function formatEndpoint(city: string | null, code?: string | null): string | null {
-  if (!city && !code) return null;
-  if (city && code && city.toUpperCase() !== code.toUpperCase()) {
-    return `${city} (${code.toUpperCase()})`;
-  }
-  return city || code?.toUpperCase() || null;
 }
 
 export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => void }) {
@@ -121,6 +111,7 @@ export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => voi
 
   const [origin, setOrigin] = useState<string | null>(null);
   const [dest, setDest] = useState<string | null>(null);
+
   const [airline, setAirline] = useState<string | null>(null);
 
   useEffect(() => {
@@ -142,9 +133,6 @@ export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => voi
       cancelled = true;
     };
   }, [route?.origin, route?.dest]);
-
-  const originLabel = formatEndpoint(origin, route?.origin);
-  const destLabel = formatEndpoint(dest, route?.dest);
 
   return (
     <div
@@ -168,8 +156,7 @@ export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => voi
         boxShadow: "0 8px 28px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.03)",
       }}
     >
-      <button
-        className="card-close-btn"
+      <button className="card-close-btn"
         onClick={onClose}
         style={{
           position: "absolute",
@@ -186,6 +173,7 @@ export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => voi
       >
         ✕
       </button>
+
       <div style={{ color: "#F5F7FF", fontWeight: 600, fontSize: 16, letterSpacing: "0.3px" }}>
         {ac.flight ?? ac.hex.toUpperCase()}
       </div>
@@ -204,14 +192,17 @@ export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => voi
       {ac.registration && <Row label="Tail #" value={ac.registration} />}
       {heading && <Row label="Heading" value={heading} />}
       {ac.squawk && (
-        <Row label="Squawk" value={isEmergency ? `${ac.squawk} · emergency code` : ac.squawk} />
+        <Row
+          label="Squawk"
+          value={isEmergency ? `${ac.squawk} · emergency code` : ac.squawk}
+        />
       )}
 
-      {originLabel && destLabel && (
+      {origin && dest && (
         <>
           <div style={{ height: 1, background: "rgba(255,255,255,0.06)", margin: "8px 0" }} />
           <div style={{ color: "#F5F7FF", fontSize: 13, fontWeight: 500 }}>
-            {originLabel} <span style={{ color: "#4A5568" }}>→</span> {destLabel}
+            {origin} <span style={{ color: "#4A5568" }}>→</span> {dest}
           </div>
           {(() => {
             const mi = milesToGo(ac, route?.dest);
