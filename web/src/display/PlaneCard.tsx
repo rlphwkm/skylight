@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import type { Aircraft, Config } from "../../../shared/src/protocol";
-import { EMERGENCY_SQUAWKS } from "../../../shared/src/protocol";
-import { greatCircleMiles, routePlausible } from "../lib/geo";
+import type { Aircraft, Config } from "@shared/index.js";
+import { EMERGENCY_SQUAWKS } from "@shared/index.js";
+import { greatCircleMiles, routePlausible } from "../lib/geo.js";
 
 const cityCache = new Map<string, string>();
 async function cityFor(code?: string | null): Promise<string | null> {
