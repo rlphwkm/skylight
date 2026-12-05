@@ -15,13 +15,24 @@ services:
     image: skylight
     restart: unless-stopped
     ports:
-      - "3000:3000"
+      - "3100:3000"
     environment:
       DATA_SOURCE: api
       # DATA_SOURCE: radio
       # AIRCRAFT_JSON_URL: http://192.168.1.50:8080/data/aircraft.json
       # Add your own hostname/tunnel if you expose this beyond the LAN:
-      # ALLOWED_HOSTS: skylight.example.com
+      ALLOWED_HOSTS: 100.110.10.4,server,ubuntu-server-cli
+
+
+      LATITUDE: 38.9806
+      LONGITUDE: -76.9223
+      # Your local airport code (IATA or ICAO)
+      AIRPORT_CODE: KCGS
+
+      # Optional: The radius in nautical miles to look for planes (default is 100)
+      RANGE_NM: 50
+
+
     volumes:
       # Persist config.json + route/TLE caches across restarts.
       - skylight-data:/app/server/data
