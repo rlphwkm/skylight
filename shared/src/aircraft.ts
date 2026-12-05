@@ -66,3 +66,10 @@ export interface AircraftSnapshot {
   now: number;
   aircraft: Aircraft[];
 }
+
+export interface TrailPoint {
+  lat: number;
+  lon: number;
+  t: number;
+  altFt?: number | null;
+}
