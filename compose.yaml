@@ -21,7 +21,7 @@ services:
       # DATA_SOURCE: radio
       # AIRCRAFT_JSON_URL: http://192.168.1.50:8080/data/aircraft.json
       # Add your own hostname/tunnel if you expose this beyond the LAN:
-      ALLOWED_HOSTS: 100.110.10.4,server,ubuntu-server-cli
+      ALLOWED_HOSTS: 192.168.100.4,100.110.10.4,server,ubuntu-server-cli
 
 
       LATITUDE: 38.9806
