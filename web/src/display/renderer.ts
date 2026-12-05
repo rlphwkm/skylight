@@ -801,16 +801,16 @@ export class Renderer {
   }
 
   // --- airports: runways at true geographic position, one group per airport ---
+// --- airports: runways at true geographic position, one group per airport ---
   private drawAirport(cfg: Config, proj: ProjOpts): void {
     const ctx = this.ctx;
     const rwyRgb: [number, number, number] = [150, 180, 220];
-
-    for (const ap of cfg.airports ?? []) {
-      let cx = 0;
-      let cy = 0;
-      let n = 0;
-
-      for (const r of ap.runways) {
+    const airports = cfg.airports?.length
+      ? cfg.airports
+      : cfg.airport
+        ? [cfg.airport]
+        : [];
+    for (const ap of airports) {
         const a = this.toScreen(r.le, cfg, proj);
         const b = this.toScreen(r.he, cfg, proj);
         // True runway width in px, nudged up a touch so it stays legible.
