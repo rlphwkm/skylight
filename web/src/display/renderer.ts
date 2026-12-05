@@ -78,6 +78,42 @@ function starDrawSize(mag: number): number {
 /** Gap between sky-object edge and label anchor, px. */
 const SKY_LABEL_GAP = 4;
 
+// On-demand airport code -> city name cache (mirrors PlaneCard's /api/city lookup).
+const cityCache = new Map<string, string>();
+const cityInflight = new Set<string>();
+
+function lookupCity(code?: string | null): string | undefined {
+  if (!code) return undefined;
+  const key = code.trim().toUpperCase();
+  if (!key) return undefined;
+  if (cityCache.has(key)) return cityCache.get(key);
+  if (!cityInflight.has(key)) {
+    cityInflight.add(key);
+    fetch(`/api/city?code=${encodeURIComponent(key)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        cityCache.set(key, data?.city ?? key);
+      })
+      .catch(() => {
+        cityCache.set(key, key);
+      })
+      .finally(() => {
+        cityInflight.delete(key);
+      });
+  }
+  return undefined;
+}
+
+function formatEndpoint(code?: string | null, prefilledCity?: string | null): string | null {
+  if (!code) return null;
+  const cleanCode = code.trim().toUpperCase();
+  const city = (prefilledCity?.trim() || lookupCity(cleanCode))?.trim();
+  if (city && city.toUpperCase() !== cleanCode) {
+    return `${city} (${cleanCode})`;
+  }
+  return cleanCode;
+}
+
 interface SkyLabelEntry {
   p: Point;
   name: string;
@@ -214,16 +250,9 @@ export function labelLines(cfg: Config, ac: Aircraft): { text: string; kind: "ti
   }
   if (sub.length) out.push({ text: sub.join("   "), kind: "sub" });
 
-if (f.destination && ac.destination && routePlausible(ac, cfg)) {
-    const fmtLeg = (code?: string, city?: string) => {
-      if (!code) return null;
-      if (city && city.toUpperCase() !== code.toUpperCase()) {
-        return `${city} (${code})`;
-      }
-      return code;
-    };
-    const origin = fmtLeg(ac.origin, ac.originCity);
-    const destination = fmtLeg(ac.destination, ac.destinationCity);
+  if (f.destination && ac.destination && routePlausible(ac, cfg)) {
+    const origin = formatEndpoint(ac.origin, ac.originCity);
+    const destination = formatEndpoint(ac.destination, ac.destinationCity);
     out.push({ text: [origin, destination].filter(Boolean).join(" → "), kind: "sub" });
 
     if (cfg.showRouteDetail && ac.destLat != null && ac.destLon != null) {
@@ -1249,17 +1278,21 @@ export class Renderer {
 
     // Build the polyline from real fixes within the window, ending at the head.
     const windowMs = cfg.trailSeconds * 1000;
-    const pts: { p: Point; age: number }[] = [];
+    const pts: { p: Point; age: number; altFt: number }[] = [];
     for (const s of h) {
       if (s.t < tt - windowMs || s.t > tt) continue;
       const sample: GroundSample = { m: s.m, altFt: s.altFt };
       pts.push({
         p: this.toPoint(sample, cfg, proj, v.tr),
         age: (tt - s.t) / windowMs,
+        altFt: s.altFt,
       });
     }
-    pts.push({ p: v.p, age: 0 });
+    pts.push({ p: v.p, age: 0, altFt: v.sample.altFt });
     if (pts.length < 2) return;
+
+    const isSelected =
+      v.tr.ac.hex === this.hoveredId || v.tr.ac.hex === this.selectedId;
 
     ctx.save();
     ctx.lineCap = "round";
@@ -1268,9 +1301,10 @@ export class Renderer {
       const a = pts[i - 1];
       const b = pts[i];
       const f = 1 - b.age; // 1 at head, 0 at tail
-      const trailColor: [number, number, number] =
-        v.tr.ac.hex === this.hoveredId || v.tr.ac.hex === this.selectedId
-          ? [255, 255, 255]
+      const trailColor: [number, number, number] = isSelected
+        ? [255, 255, 255]
+        : cfg.altitudeColor
+          ? altRamp((a.altFt + b.altFt) * 0.5)
           : v.color;
       ctx.strokeStyle = rgba(trailColor, 0.55 * f * v.alpha);
       ctx.lineWidth = 0.7 + 2.2 * f * (cfg.glyphSizePx / 14);
@@ -1510,12 +1544,18 @@ export class Renderer {
     ctx.font = `400 15px ${cfg.fonts.label}`;
     ctx.fillStyle = rgba(hexToRgb(cfg.palette.text), 0.85 * v.alpha);
     const dpAlt = ac.altBaro ?? ac.altGeom;
+    const routeText =
+      ac.origin && ac.destination && routePlausible(ac, cfg)
+        ? [formatEndpoint(ac.origin, ac.originCity), formatEndpoint(ac.destination, ac.destinationCity)]
+            .filter(Boolean)
+            .join(" → ")
+        : null;
     const bits = [
       ac.airline,
       ac.typeName ?? ac.typeCode,
       ac.onGround ? "on ground" : dpAlt != null ? formatAltitude(dpAlt, cfg.altitudeUnit) : null,
       ac.gs != null ? formatSpeed(ac.gs, cfg.speedUnit) : null,
-      ac.origin && ac.destination && routePlausible(ac, cfg) ? `${ac.origin} → ${ac.destination}` : null,
+      routeText,
     ].filter(Boolean);
 
     const detailText = bits.join("    ·    ");
