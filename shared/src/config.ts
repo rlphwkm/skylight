@@ -535,7 +535,7 @@ export const DEFAULT_CONFIG: Config = {
     mono: "'JetBrains Mono', ui-monospace, monospace",
   },
   glyphSizePx: 22, 
-  fontScale: 1.0,
+  fontScale: 0.8,
   altitudeColor: true,
   trailSeconds: 600,
   brightness: 3.3,
