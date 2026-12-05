@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { Aircraft, Config } from "../types/protocol";
-import { EMERGENCY_SQUAWKS } from "../types/protocol";
+import type { Aircraft, Config } from "../../../shared/src/protocol";
+import { EMERGENCY_SQUAWKS } from "../../../shared/src/protocol";
 import { greatCircleMiles, routePlausible } from "../lib/geo";
 
 const cityCache = new Map<string, string>();
