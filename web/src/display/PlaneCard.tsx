@@ -2,20 +2,33 @@ import type { Aircraft, Config } from "@shared/index.js";
 import { routePlausible, greatCircleMiles, EMERGENCY_SQUAWKS } from "@shared/index.js";
 import { useEffect, useState } from "react";
 
+const TEXT_SCALE = 0.8;
+const px = (size: number) => `${Math.round(size * TEXT_SCALE * 10) / 10}px`;
+
 const cityCache = new Map<string, string>();
 
 async function cityFor(code?: string | null): Promise<string | null> {
   if (!code) return null;
-  if (cityCache.has(code)) return cityCache.get(code)!;
+  const normalized = code.trim().toUpperCase();
+  if (cityCache.has(normalized)) return cityCache.get(normalized)!;
   try {
-    const res = await fetch(`/api/city?code=${encodeURIComponent(code)}`);
+    const res = await fetch(`/api/city?code=${encodeURIComponent(normalized)}`);
     const data = await res.json();
-    const city = data.city ?? code;
-    cityCache.set(code, city);
+    const city = data.city ?? normalized;
+    cityCache.set(normalized, city);
     return city;
   } catch {
-    return code;
+    return normalized;
   }
+}
+
+function formatEndpoint(code?: string | null, city?: string | null): string | null {
+  const cleanCode = code?.trim().toUpperCase() || null;
+  const cleanCity = city?.trim() || null;
+  if (!cleanCode && !cleanCity) return null;
+  if (!cleanCode) return cleanCity;
+  if (!cleanCity || cleanCity.toUpperCase() === cleanCode) return cleanCode;
+  return `${cleanCity} (${cleanCode})`;
 }
 
 const airlineCache = new Map<string, string | null>();
@@ -93,10 +106,19 @@ function resolveRoute(
 function Row(props: { label: string; value: string }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "3px 0" }}>
-      <span style={{ color: "#6B7A8F", fontSize: 11, letterSpacing: "0.4px", textTransform: "uppercase" }}>
+      <span
+        style={{
+          color: "#6B7A8F",
+          fontSize: px(11),
+          letterSpacing: "0.4px",
+          textTransform: "uppercase",
+        }}
+      >
         {props.label}
       </span>
-      <span style={{ color: "#D6DEEA", fontSize: 12.5, textAlign: "right" }}>{props.value}</span>
+      <span style={{ color: "#D6DEEA", fontSize: px(12.5), textAlign: "right" }}>
+        {props.value}
+      </span>
     </div>
   );
 }
@@ -109,8 +131,8 @@ export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => voi
   const heading = headingLabel(ac.track);
   const isEmergency = !!ac.squawk && EMERGENCY_SQUAWKS.has(ac.squawk);
 
-  const [origin, setOrigin] = useState<string | null>(null);
-  const [dest, setDest] = useState<string | null>(null);
+  const [originCity, setOriginCity] = useState<string | null>(null);
+  const [destCity, setDestCity] = useState<string | null>(null);
 
   const [airline, setAirline] = useState<string | null>(null);
 
@@ -125,14 +147,17 @@ export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => voi
 
   useEffect(() => {
     let cancelled = false;
-    if (route?.origin) cityFor(route.origin).then((c) => !cancelled && setOrigin(c));
-    else setOrigin(null);
-    if (route?.dest) cityFor(route.dest).then((c) => !cancelled && setDest(c));
-    else setDest(null);
+    if (route?.origin) cityFor(route.origin).then((c) => !cancelled && setOriginCity(c));
+    else setOriginCity(null);
+    if (route?.dest) cityFor(route.dest).then((c) => !cancelled && setDestCity(c));
+    else setDestCity(null);
     return () => {
       cancelled = true;
     };
   }, [route?.origin, route?.dest]);
+
+  const originLabel = formatEndpoint(route?.origin, originCity);
+  const destLabel = formatEndpoint(route?.dest, destCity);
 
   return (
     <div
@@ -151,12 +176,13 @@ export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => voi
         padding: "14px 16px 12px",
         color: "#AEB6C6",
         fontFamily: "Inter, system-ui, sans-serif",
-        fontSize: 13,
+        fontSize: px(13),
         lineHeight: 1.5,
         boxShadow: "0 8px 28px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.03)",
       }}
     >
-      <button className="card-close-btn"
+      <button
+        className="card-close-btn"
         onClick={onClose}
         style={{
           position: "absolute",
@@ -165,7 +191,7 @@ export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => voi
           background: "none",
           border: "none",
           color: "#6B7A8F",
-          fontSize: 13,
+          fontSize: px(13),
           cursor: "none",
           padding: 0,
           lineHeight: 1,
@@ -174,14 +200,14 @@ export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => voi
         ✕
       </button>
 
-      <div style={{ color: "#F5F7FF", fontWeight: 600, fontSize: 16, letterSpacing: "0.3px" }}>
+      <div style={{ color: "#F5F7FF", fontWeight: 600, fontSize: px(16), letterSpacing: "0.3px" }}>
         {ac.flight ?? ac.hex.toUpperCase()}
       </div>
       {airline && (
-        <div style={{ color: "#9AAAC2", fontSize: 12.5, marginTop: 1 }}>{airline}</div>
+        <div style={{ color: "#9AAAC2", fontSize: px(12.5), marginTop: 1 }}>{airline}</div>
       )}
       {ac.typeName && (
-        <div style={{ color: "#8B98AC", fontSize: 12, marginTop: 1 }}>{ac.typeName}</div>
+        <div style={{ color: "#8B98AC", fontSize: px(12), marginTop: 1 }}>{ac.typeName}</div>
       )}
 
       <div style={{ height: 1, background: "rgba(255,255,255,0.06)", margin: "10px 0 8px" }} />
@@ -198,16 +224,16 @@ export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => voi
         />
       )}
 
-      {origin && dest && (
+      {originLabel && destLabel && (
         <>
           <div style={{ height: 1, background: "rgba(255,255,255,0.06)", margin: "8px 0" }} />
-          <div style={{ color: "#F5F7FF", fontSize: 13, fontWeight: 500 }}>
-            {origin} <span style={{ color: "#4A5568" }}>→</span> {dest}
+          <div style={{ color: "#F5F7FF", fontSize: px(13), fontWeight: 500 }}>
+            {originLabel} <span style={{ color: "#4A5568" }}>→</span> {destLabel}
           </div>
           {(() => {
             const mi = milesToGo(ac, route?.dest);
             return mi != null ? (
-              <div style={{ color: "#8B98AC", fontSize: 12, marginTop: 2 }}>
+              <div style={{ color: "#8B98AC", fontSize: px(12), marginTop: 2 }}>
                 {mi.toLocaleString("en-US")} mi to go
               </div>
             ) : null;
