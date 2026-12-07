@@ -890,7 +890,7 @@ export function labelLines(cfg: Config, ac: Aircraft): { text: string; kind: "ti
     const titleParts = cfg.nameDisplay === "flight"
       ? [flight]
       : [flight, airline].filter(Boolean);
-    
+
     const title = titleParts.length ? titleParts.join(" · ") : ac.hex.toUpperCase();
     out.push({ text: title, kind: "title" });
   }
@@ -937,7 +937,6 @@ export function labelLines(cfg: Config, ac: Aircraft): { text: string; kind: "ti
       const bits: string[] = [`${localTimeAt(ac.destLat, ac.destLon)} local`];
 
       if (ac.lat != null && ac.lon != null) {
-        // Distance from origin (requires originLat / originLon on Aircraft)
         if (ac.originLat != null && ac.originLon != null && ac.origin) {
           const origMi = Math.round(greatCircleMiles(ac.lat, ac.lon, ac.originLat, ac.originLon));
           if (origMi > 1) {
@@ -945,7 +944,6 @@ export function labelLines(cfg: Config, ac: Aircraft): { text: string; kind: "ti
           }
         }
 
-        // Distance to destination
         const destMi = Math.round(greatCircleMiles(ac.lat, ac.lon, ac.destLat, ac.destLon));
         if (destMi > 1) {
           bits.push(`${formatDistance(destMi, cfg.distanceUnit)} (${ac.destination.trim().toUpperCase()})`);
@@ -954,15 +952,6 @@ export function labelLines(cfg: Config, ac: Aircraft): { text: string; kind: "ti
 
       out.push({ text: bits.join(" · "), kind: "sub" });
     }
-  }
-
-  return out;
-}
-
-  if (f.registration && ac.registration) out.push({ text: ac.registration, kind: "sub" });
-  // Req 4: Show flight number after tail number (avoid duplicating if title already equals ac.flight)
-  if (f.flightNumber && ac.flight && title !== ac.flight) {
-    out.push({ text: ac.flight, kind: "sub" });
   }
 
   return out;
