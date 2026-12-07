@@ -883,28 +883,51 @@ export function labelLines(cfg: Config, ac: Aircraft): { text: string; kind: "ti
   const f = cfg.showFields;
   const out: { text: string; kind: "title" | "sub" }[] = [];
 
-  // Req 3: If airline name is selected but not found, fall back to flight number (then hex)
-  const title = f.name
-    ? cfg.nameDisplay === "flight"
-      ? ac.flight ?? ac.hex.toUpperCase()
-      : ac.airline?.trim() || ac.flight || ac.hex.toUpperCase()
-    : null;
-  if (title) out.push({ text: title, kind: "title" });
+  // 1. Title: "BA001 · British Airways"
+  if (f.name) {
+    const flight = ac.flight?.trim();
+    const airline = ac.airline?.trim();
+    const titleParts = cfg.nameDisplay === "flight"
+      ? [flight]
+      : [flight, airline].filter(Boolean);
+    
+    const title = titleParts.length ? titleParts.join(" · ") : ac.hex.toUpperCase();
+    out.push({ text: title, kind: "title" });
+  }
 
-  const sub: string[] = [];
-  if (f.type && (ac.typeName || ac.typeCode)) sub.push(ac.typeName ?? ac.typeCode!);
+  // 2. Telemetry: "60,000 ft   1,173 kt   -1536 fpm"
+  const telemetry: string[] = [];
   const alt = ac.altBaro ?? ac.altGeom;
   if (f.altitude) {
-    if (ac.onGround) sub.push("GND");
-    else if (alt != null) sub.push(formatAltitude(alt, cfg.altitudeUnit));
+    if (ac.onGround) telemetry.push("GND");
+    else if (alt != null) telemetry.push(formatAltitude(alt, cfg.altitudeUnit));
   }
-  if (f.speed && ac.gs != null) sub.push(formatSpeed(ac.gs, cfg.speedUnit));
+  if (f.speed && ac.gs != null) {
+    telemetry.push(formatSpeed(ac.gs, cfg.speedUnit));
+  }
   if (f.verticalRate && ac.baroRate != null) {
     const sign = ac.baroRate > 0 ? "+" : "";
-    sub.push(`${sign}${ac.baroRate} fpm`);
+    telemetry.push(`${sign}${ac.baroRate} fpm`);
   }
-  if (sub.length) out.push({ text: sub.join("   "), kind: "sub" });
+  if (telemetry.length) {
+    out.push({ text: telemetry.join("   "), kind: "sub" });
+  }
 
+  // 3. Aircraft & Tail: "Concorde · G-BOAA"
+  const airframe: string[] = [];
+  if (f.type && (ac.typeName || ac.typeCode)) {
+    airframe.push(ac.typeName ?? ac.typeCode!);
+  }
+  if (f.registration && ac.registration) {
+    airframe.push(ac.registration);
+  }
+  if (airframe.length) {
+    out.push({ text: airframe.join(" · "), kind: "sub" });
+  }
+
+  // 4 & 5. Route & Distances:
+  // "New York (JFK) → London (LHR)"
+  // "06:24 local · 67 mi (JFK) · 93 mi (LHR)"
   if (f.destination && ac.destination && routePlausible(ac, cfg)) {
     const origin = formatEndpoint(ac.origin, ac.originCity);
     const destination = formatEndpoint(ac.destination, ac.destinationCity);
@@ -912,13 +935,29 @@ export function labelLines(cfg: Config, ac: Aircraft): { text: string; kind: "ti
 
     if (cfg.showRouteDetail && ac.destLat != null && ac.destLon != null) {
       const bits: string[] = [`${localTimeAt(ac.destLat, ac.destLon)} local`];
+
       if (ac.lat != null && ac.lon != null) {
-        const mi = Math.round(greatCircleMiles(ac.lat, ac.lon, ac.destLat, ac.destLon));
-        if (mi > 1) bits.push(`${formatDistance(mi, cfg.distanceUnit)} to go`);
+        // Distance from origin (requires originLat / originLon on Aircraft)
+        if (ac.originLat != null && ac.originLon != null && ac.origin) {
+          const origMi = Math.round(greatCircleMiles(ac.lat, ac.lon, ac.originLat, ac.originLon));
+          if (origMi > 1) {
+            bits.push(`${formatDistance(origMi, cfg.distanceUnit)} (${ac.origin.trim().toUpperCase()})`);
+          }
+        }
+
+        // Distance to destination
+        const destMi = Math.round(greatCircleMiles(ac.lat, ac.lon, ac.destLat, ac.destLon));
+        if (destMi > 1) {
+          bits.push(`${formatDistance(destMi, cfg.distanceUnit)} (${ac.destination.trim().toUpperCase()})`);
+        }
       }
-      out.push({ text: bits.join("   ·   "), kind: "sub" });
+
+      out.push({ text: bits.join(" · "), kind: "sub" });
     }
   }
+
+  return out;
+}
 
   if (f.registration && ac.registration) out.push({ text: ac.registration, kind: "sub" });
   // Req 4: Show flight number after tail number (avoid duplicating if title already equals ac.flight)
