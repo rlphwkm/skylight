@@ -2014,11 +2014,11 @@ export class Renderer {
         ? ([255, 255, 255] as [number, number, number])
         : v.color;
 
-    // Flash emergency aircraft between 20% and 100% intensity (~2 Hz pulse)
-    const flash = v.emergency
-      ? 0.2 + 0.8 * (0.5 + 0.5 * Math.sin(this.frameT * Math.PI * 4))
+    // Smoothly pulsate emergency aircraft brighter and dimmer (~1.5 Hz)
+    const pulse = v.emergency
+      ? 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(this.frameT * Math.PI * 3))
       : 1;
-    const alpha = v.alpha * flash;
+    const alpha = v.alpha * pulse;
 
     const kind = classifyGlyph(v.tr.ac);
     const hoverMul = this.easedScale(v.tr.ac.hex, isActive);
@@ -2028,13 +2028,13 @@ export class Renderer {
     ctx.translate(v.p.x, v.p.y);
     ctx.rotate(v.heading + Math.PI / 2);
 
-    // Reduced soft halo behind all aircraft (was 0.16, radius s * 1.7)
-    const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 1.35);
-    halo.addColorStop(0, rgba(color, 0.07 * alpha));
+    // Cut soft halo behind all aircraft in half (0.07 -> 0.035)
+    const halo = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 1.25);
+    halo.addColorStop(0, rgba(color, 0.035 * alpha));
     halo.addColorStop(1, rgba(color, 0));
     ctx.fillStyle = halo;
     ctx.beginPath();
-    ctx.arc(0, 0, s * 1.35, 0, Math.PI * 2);
+    ctx.arc(0, 0, s * 1.25, 0, Math.PI * 2);
     ctx.fill();
 
     drawAircraftGlyph(ctx, kind, s, color, alpha, this.frameT, hexSeed(v.tr.ac.hex));
